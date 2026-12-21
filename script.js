@@ -5,7 +5,8 @@ function freshState(name,email){return {user:name,email:email,tab:"dash",subject
 marks:{},read:{},markDates:{},mistakes:[],exam:{name:"",date:""},activity:null,dailyTarget:null,bonusXp:0,fontScale:1,dark:false,quizSubject:0,qi:0,score:0,quizCorrect:0,bookSubject:0,bookPage:0,reviseSubject:0,chapter:0,book:null,favBooks:[],dailyDate:null,bookChapter:0,photo:null,lastRead:null,seenDailyDate:null};}
 let S=JSON.parse(localStorage.getItem("dailyca_session")||"null")||freshState(null,"");
 function save(){if(S.email)localStorage.setItem("dailyca_"+S.email,JSON.stringify(S));
- localStorage.setItem("dailyca_session",JSON.stringify(S));}
+ localStorage.setItem("dailyca_session",JSON.stringify(S));
+ try{if(typeof scheduleCloudSave==="function")scheduleCloudSave();}catch(e){}}
 function loadUser(name,email){const saved=JSON.parse(localStorage.getItem("dailyca_"+email)||"null");
  S=saved||freshState(name,email);ensureState();S.user=name;S.email=email;S.tab="dash";S.quizStarted=false;save();render();}
 const $=id=>document.getElementById(id);
@@ -40,8 +41,9 @@ function handlePhotoFile(file){if(!file)return;
 
 /* ===== Profile dropdown (header avatar menu, like Muse) ===== */
 let profilePopOpen=false;
-function doLogout(){closeProfilePop();if(typeof closeHeaderUi==="function")closeHeaderUi();save();S=freshState(null,"");
- localStorage.removeItem("dailyca_session");render();}
+async function doLogout(){closeProfilePop();if(typeof closeHeaderUi==="function")closeHeaderUi();save();
+ if(typeof fbSignOut==="function")await fbSignOut();
+ S=freshState(null,"");localStorage.removeItem("dailyca_session");render();}
 function profilePopEl(){let el=document.getElementById("profilePop");
  if(!el){el=document.createElement("div");el.id="profilePop";el.style.display="none";
   el.setAttribute("role","menu");document.body.appendChild(el);}
@@ -1107,6 +1109,187 @@ function renderProfile(){
  const rm=$("photoRemoveBtn");
  if(rm)rm.onclick=()=>{S.photo=null;save();syncPhotoRegistry();render();toast("🗑️ Profile photo removed.");};
 }
+/* ===== Firebase Auth + Firestore sync (ConceptBook) =====
+   Real accounts + cloud progress. If Firebase is unreachable, the old
+   on-device demo login still works and is clearly labelled as demo. */
+const FB_CONFIG={apiKey:"AIzaSyAumOEkstXttlfDkyXgDyXt-aTfimZF4aI",authDomain:"conceptbook-cada0.firebaseapp.com",projectId:"conceptbook-cada0",storageBucket:"conceptbook-cada0.firebasestorage.app",messagingSenderId:"971382636861",appId:"1:971382636861:web:3caf06ae007cff04e08554"};
+let fbAuth=null,fbDb=null,fbUser=null,fbEntering=null,fbSaveTimer=null,fbLeaderAt=0,fbLeaderRows=null,fbLeaderFetchAt=0,fbSyncWarned=false;
+const FB_SYNC_FIELDS=["marks","selMarks","read","markDates","mistakes","doubts","exam","activity","dailyTarget","bonusXp","quizCorrect","visitDays","testHistory","favBooks","lastRead","seenDailyDate","fontScale","dark"];
+function fbInit(){
+ try{
+  if(typeof firebase==="undefined"||!firebase.initializeApp)return false;
+  if(!firebase.apps.length)firebase.initializeApp(FB_CONFIG);
+  fbAuth=firebase.auth();fbDb=firebase.firestore();
+  fbAuth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(()=>{});
+  fbAuth.onAuthStateChanged(u=>{
+   if(u){if(!fbUser||fbUser.uid!==u.uid)enterFirebaseUser(u);}
+   else fbUser=null;
+  });
+  return true;
+ }catch(e){fbAuth=null;fbDb=null;return false;}
+}
+function fbReady(){return !!(fbAuth&&fbDb);}
+function fbErrMsg(e){
+ const c=(e&&e.code)||"";
+ if(c.includes("email-already-in-use"))return "⚠️ This email is already registered. Please LOG IN.";
+ if(c.includes("wrong-password")||c.includes("invalid-credential")||c.includes("invalid-login-credentials"))return "⚠️ Wrong email or password. Try again.";
+ if(c.includes("user-not-found"))return "⚠️ No account with this email. Please SIGN UP first.";
+ if(c.includes("weak-password"))return "⚠️ Password is too weak. Use at least 6 characters with a letter and a number.";
+ if(c.includes("invalid-email"))return "⚠️ Enter a valid email, like name@gmail.com.";
+ if(c.includes("too-many-requests"))return "⚠️ Too many tries. Wait a few minutes and try again.";
+ if(c.includes("popup-closed")||c.includes("cancelled-popup"))return "⚠️ Google sign-in was closed. Try again.";
+ if(c.includes("unauthorized-domain"))return "⚠️ This site is not allowed for Google sign-in yet. Use email login.";
+ if(c.includes("operation-not-allowed"))return "⚠️ This login method is not enabled yet. Try email login.";
+ return "⚠️ Login failed. Check your internet and try again.";
+}
+function fbIsNetworkErr(e){const c=(e&&e.code)||"";
+ return c.includes("network-request-failed")||c.includes("unavailable")||c.includes("internal-error")||!navigator.onLine;}
+function demoFallback(v,why){
+ /* Old on-device accounts only — clearly labelled, never shown as cloud. */
+ const reg=users();
+ if(authMode==="signup"){
+  if(reg[v.email]&&reg[v.email].pass!==v.pass){$("liMsg").textContent="⚠️ This email is already registered on this device. Please LOG IN.";setAuthMode("login");$("liEmail").value=v.email;return;}
+  reg[v.email]={name:v.name,pass:v.pass};localStorage.setItem("dailyca_users",JSON.stringify(reg));
+  loadUser(v.name,v.email);
+ }else{
+  const u=reg[v.email];
+  if(!u){$("liMsg").textContent="⚠️ Firebase is unreachable and no demo account exists on this device. Check internet, or SIGN UP for a demo account.";return;}
+  if(u.pass!==v.pass){$("liMsg").textContent="⚠️ Wrong password. Try again.";$("liPass").focus();return;}
+  loadUser(u.name,v.email);
+ }
+ S.demo=true;save();
+ toast("⚠️ "+why+" — Offline Demo mode: progress saves on this device only, not synced.");
+}
+function unionArr(a,b,keyFn){const out=[],seen=new Set();
+ [...(a||[]),...(b||[])].forEach(x=>{const k=keyFn?keyFn(x):JSON.stringify(x);
+  if(!seen.has(k)){seen.add(k);out.push(x);}});return out;}
+function mergeIdMap(local,remote){const out={};
+ const keys=new Set([...Object.keys(local||{}),...Object.keys(remote||{})]);
+ keys.forEach(k=>{out[k]=unionArr((local||{})[k],(remote||{})[k],
+   x=>(x&&typeof x==="object")?(x.id+"|"+x.text):String(x));});
+ return out;}
+function mergeRemoteState(r){
+ if(!r||typeof r!=="object")return;
+ ensureState();
+ S.marks=mergeIdMap(S.marks,r.marks);
+ S.selMarks=mergeIdMap(S.selMarks,r.selMarks);
+ S.read=mergeIdMap(S.read,r.read);
+ S.doubts=mergeIdMap(S.doubts,r.doubts);
+ const md={...(r.markDates||{})};
+ Object.entries(S.markDates||{}).forEach(([k,v])=>{
+  const rv=md[k];
+  if(!rv||((v.stage||0)>(rv.stage||0))||String(v.last||"")>String(rv.last||""))md[k]=v;});
+ S.markDates=md;
+ S.mistakes=unionArr(S.mistakes,r.mistakes,m=>String(m.q||m.question||JSON.stringify(m)).slice(0,200));
+ S.testHistory=unionArr(S.testHistory,r.testHistory,h=>[h.date,h.subject,h.pct,h.score].join("|"));
+ S.visitDays=unionArr(S.visitDays,r.visitDays,x=>String(x));
+ S.favBooks=unionArr(S.favBooks,r.favBooks,x=>String(x));
+ S.quizCorrect=Math.max(S.quizCorrect||0,r.quizCorrect||0);
+ S.bonusXp=Math.max(S.bonusXp||0,r.bonusXp||0);
+ if(r.exam&&r.exam.date&&!(S.exam&&S.exam.date))S.exam=r.exam;
+ if(r.activity&&(!S.activity||String(r.activity.date)>String(S.activity.date)))S.activity=r.activity;
+ if(r.dailyTarget&&(!S.dailyTarget||String(r.dailyTarget.date)>String(S.dailyTarget.date)))S.dailyTarget=r.dailyTarget;
+ if(r.lastRead&&r.lastRead.title&&!S.lastRead)S.lastRead=r.lastRead;
+ if(r.seenDailyDate&&(!S.seenDailyDate||r.seenDailyDate>S.seenDailyDate))S.seenDailyDate=r.seenDailyDate;
+ if(validPhoto(r.photo)&&!S.photo)S.photo=r.photo;
+ ensureState();
+}
+function syncPayload(){
+ const st={};FB_SYNC_FIELDS.forEach(k=>{if(S[k]!==undefined)st[k]=S[k];});
+ if(validPhoto(S.photo)&&S.photo.length<700000)st.photo=S.photo; /* Firestore doc limit ~1MB */
+ return {name:S.user||"",email:S.email||"",xp:xp(),streak:streakInfo(),state:st,
+  updatedAt:firebase.firestore.FieldValue.serverTimestamp()};
+}
+async function cloudSaveNow(){
+ if(!fbReady()||!fbUser||S.demo)return;
+ const uid=fbUser.uid;
+ try{
+  await fbDb.collection("users").doc(uid).set(syncPayload(),{merge:true});
+  fbSyncWarned=false;
+  if(Date.now()-fbLeaderAt>30000){
+   fbLeaderAt=Date.now();
+   await fbDb.collection("leaderboard").doc(uid).set(
+    {name:S.user||"Student",xp:xp(),streak:streakInfo(),
+     updated:firebase.firestore.FieldValue.serverTimestamp()},{merge:true});
+  }
+ }catch(e){
+  if(!fbSyncWarned){fbSyncWarned=true;
+   toast("⚠️ Cloud sync pending — progress is safe on this device and will sync when possible.");}
+ }
+}
+function scheduleCloudSave(){
+ if(!fbReady()||!fbUser||S.demo)return;
+ clearTimeout(fbSaveTimer);
+ fbSaveTimer=setTimeout(()=>{cloudSaveNow();},1500);
+}
+async function enterFirebaseUser(u,nameHint){
+ if(fbEntering===u.uid)return;fbEntering=u.uid;
+ try{
+  fbUser=u;
+  const email=(u.email||"").toLowerCase();
+  const name=nameHint||u.displayName||(email?email.split("@")[0]:"Student");
+  loadUser(name,email); /* local copy first: instant + offline-safe */
+  S.demo=false;
+  try{
+   const snap=await fbDb.collection("users").doc(u.uid).get();
+   if(snap.exists){
+    const d=snap.data()||{};
+    mergeRemoteState(d.state);
+    if(d.name&&!nameHint)S.user=d.name;
+   }
+  }catch(e){
+   toast("⚠️ Signed in, but cloud progress could not load yet (check Firestore rules). This device copy is in use.");
+  }
+  save();render();
+  cloudSaveNow();
+ }finally{fbEntering=null;}
+}
+async function fbEmailAuth(v){
+ const btn=$("loginGo");btn.disabled=true;const old=btn.textContent;btn.textContent="PLEASE WAIT…";
+ try{
+  if(authMode==="signup"){
+   const cred=await fbAuth.createUserWithEmailAndPassword(v.email,v.pass);
+   try{await cred.user.updateProfile({displayName:v.name});}catch(e){}
+   await enterFirebaseUser(cred.user,v.name);
+  }else{
+   const cred=await fbAuth.signInWithEmailAndPassword(v.email,v.pass);
+   await enterFirebaseUser(cred.user);
+  }
+ }catch(e){
+  if(fbIsNetworkErr(e))demoFallback(v,"Firebase unreachable");
+  else{$("liMsg").textContent=fbErrMsg(e);
+   if(((e&&e.code)||"").includes("email-already-in-use")){setAuthMode("login");$("liEmail").value=v.email;}}
+ }finally{btn.disabled=false;btn.textContent=old;}
+}
+async function fbGoogleAuth(){
+ if(!fbReady()){$("liMsg").textContent="⚠️ Firebase is unreachable. Use email login (demo mode) or check internet.";return;}
+ const btn=$("googleGo");if(btn)btn.disabled=true;
+ try{
+  const provider=new firebase.auth.GoogleAuthProvider();
+  const cred=await fbAuth.signInWithPopup(provider);
+  await enterFirebaseUser(cred.user,cred.user.displayName||undefined);
+ }catch(e){$("liMsg").textContent=fbErrMsg(e);}
+ finally{if(btn)btn.disabled=false;}
+}
+async function fbSignOut(){
+ clearTimeout(fbSaveTimer);
+ try{await Promise.race([cloudSaveNow(),new Promise(r=>setTimeout(r,2500))]);}catch(e){}
+ fbUser=null;fbLeaderRows=null;
+ if(fbAuth){try{await fbAuth.signOut();}catch(e){}}
+}
+async function fetchCloudLeader(){
+ if(!fbReady()||!fbUser)return null;
+ if(fbLeaderRows&&Date.now()-fbLeaderFetchAt<60000)return fbLeaderRows;
+ try{
+  const qs=await fbDb.collection("leaderboard").orderBy("xp","desc").limit(20).get();
+  fbLeaderRows=qs.docs.map(d=>{const x=d.data()||{};
+   return {name:x.name||"Student",xp:x.xp||0,streak:x.streak||0,tests:0,best:0,
+    me:d.id===fbUser.uid,photo:d.id===fbUser.uid?S.photo:null,cloud:true};});
+  fbLeaderFetchAt=Date.now();
+  return fbLeaderRows;
+ }catch(e){return null;}
+}
+
 let authMode="login";
 function users(){return JSON.parse(localStorage.getItem("dailyca_users")||"{}");}
 function setAuthMode(m){authMode=m;const su=m==="signup";
@@ -1140,19 +1323,11 @@ function validateAuth(showMsg){
  $(id).addEventListener("keydown",e=>{if(e.key==="Enter")$("loginGo").click();});});
 $("loginGo").onclick=()=>{
  const v=validateAuth(true); if(!v)return;
- const reg=users();
- if(authMode==="signup"){
-  if(reg[v.email]){$("liMsg").textContent="⚠️ This email is already registered. Please LOG IN.";
-    setAuthMode("login");$("liEmail").value=v.email;return;}
-  reg[v.email]={name:v.name,pass:v.pass};
-  localStorage.setItem("dailyca_users",JSON.stringify(reg));
-  loadUser(v.name,v.email);
- }else{
-  const u=reg[v.email];
-  if(!u){$("liMsg").textContent="⚠️ No account with this email. Please SIGN UP first.";return;}
-  if(u.pass!==v.pass){$("liMsg").textContent="⚠️ Wrong password. Try again.";$("liPass").focus();return;}
-  loadUser(u.name,v.email);
- }};
+ if(fbReady()){fbEmailAuth(v);return;}
+ demoFallback(v,"Firebase unreachable");
+};
+{const g=$("googleGo");if(g)g.onclick=fbGoogleAuth;}
+fbInit();
 setAuthMode("login");
 {const _lo=$("logoutBtn");if(_lo)_lo.onclick=doLogout;}
 render();
@@ -1253,15 +1428,21 @@ function renderLeader(){
  });
  if(!rows.find(r=>r.me))rows.push({name:S.user,email:S.email,xp:xp(),tests:(S.testHistory||[]).length,best:(S.testHistory||[]).reduce((a,h)=>Math.max(a,h.pct||0),0),me:true,photo:S.photo});
  rows.sort((a,b)=>b.xp-a.xp);
+ if(typeof fbUser!=="undefined"&&fbUser&&!fbLeaderRows&&Date.now()-fbLeaderFetchAt>60000){
+  fbLeaderFetchAt=Date.now();
+  fetchCloudLeader().then(cr=>{if(cr&&cr.length&&S.tab==="leader")renderLeader();});
+ }
+ const cloudRows=(typeof fbLeaderRows!=="undefined"&&fbLeaderRows&&fbLeaderRows.length)?fbLeaderRows:null;
+ const showRows=cloudRows||rows;
  const medals=["🥇","🥈","🥉"];
  p.innerHTML=`<h2>🥇 Leaderboard</h2>
  <div class="sub">Top students by XP. Read points, highlight, and score well in tests to climb up!</div>
- ${rows.map((r,i)=>`<div class="card" style="display:flex;justify-content:space-between;align-items:center;${r.me?'border:2px solid #ff8f00!important;background:#fff3e0!important':''}">
+ ${showRows.map((r,i)=>`<div class="card" style="display:flex;justify-content:space-between;align-items:center;${r.me?'border:2px solid #ff8f00!important;background:#fff3e0!important':''}">
   <div style="display:flex;align-items:center;gap:12px">${avatarHtml(r.photo,r.name,44)}
   <div><b>${medals[i]||"#"+(i+1)} ${escHtml(r.name)}${r.me?" (You)":""}</b>
-  <div class="sub">Tests taken: ${r.tests} • Best score: ${r.best}%</div></div></div>
+  <div class="sub">${r.cloud?("🔥 "+(r.streak||0)+" day streak"):("Tests taken: "+r.tests+" • Best score: "+r.best+"%")}</div></div></div>
   <div style="font-size:20px;font-weight:900;color:#ef6c00">${r.xp} XP ⭐</div></div>`).join("")}
- <div class="sub">Leaderboard shows students registered on this device. After Firebase, all students everywhere will appear here.</div>`;
+ <div class="sub">${cloudRows?"🌍 All ConceptBook students, top 20 by XP. Your XP syncs to the cloud automatically.":"Leaderboard shows students registered on this device. Sign in with Firebase to see all students everywhere."}</div>`;
 }
 
 function renderDoubts(){
