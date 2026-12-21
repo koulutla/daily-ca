@@ -1,6 +1,9 @@
 const MENU=[["dash","🏠","Dashboard"],["read","📖","Read Today"],["subjects","🗂️","UPSC Subjects"],
 ["ncert","📚","NCERT Library"],["courses","🎓","Courses"],["book","📕","My Book"],["quiz","🧠","Subject Quiz"],
 ["revise","⚡","Quick Revision"],["mistakes","❌","Mistake Book"],["search","🔍","Search"],["achieve","🏆","Achievements"],["leader","🥇","Leaderboard"],["doubts","🔖","My Doubts"],["pyq","📜","Previous Year Qs"],["mock","🎯","Mock Test"]];
+const ADMIN_EMAILS=["jakkalakoulutlaiah@gmail.com","koulutlaiahjakkala@gmail.com","koul21@muse.ai"];
+let cloudDaily=[],cloudAnnouncement=null;
+function isAdmin(){return !!(typeof fbUser!=="undefined"&&fbUser&&ADMIN_EMAILS.includes(String(fbUser.email||"").toLowerCase()));}
 function freshState(name,email){return {user:name,email:email,tab:"dash",subject:0,cls:"Class 11",
 marks:{},read:{},markDates:{},mistakes:[],exam:{name:"",date:""},activity:null,dailyTarget:null,bonusXp:0,fontScale:1,dark:false,quizSubject:0,qi:0,score:0,quizCorrect:0,bookSubject:0,bookPage:0,reviseSubject:0,chapter:0,book:null,favBooks:[],dailyDate:null,bookChapter:0,photo:null,lastRead:null,seenDailyDate:null};}
 let S=JSON.parse(localStorage.getItem("dailyca_session")||"null")||freshState(null,"");
@@ -290,9 +293,9 @@ function parseArchiveDate(str){
  const d=new Date(s);return isNaN(d)?null:d;
 }
 function latestDailyCa(){
- if(typeof DAILY_ARCHIVE==="undefined"||!DAILY_ARCHIVE.length)return null;
+ const all=mergedDaily();if(!all.length)return null;
  let best=null;
- DAILY_ARCHIVE.forEach((entry,index)=>{
+ all.forEach((entry,index)=>{
   const d=parseArchiveDate(entry&&entry.date);
   const time=d?d.getTime():-Infinity;
   if(!best||time>best.time){
@@ -583,7 +586,7 @@ function bindPoints(scope){
   toggleNote(el.dataset.id,el.dataset.si);};});
 }
 function chips(active,attr,items){return items.map((s,i)=>`<button class="chip ${i===active?'active':''}" data-${attr}="${i}">${s.icon?s.icon+" ":""}${s.name||s}</button>`).join("");}
-function renderMenu(){$("sideMenu").innerHTML=MENU.map(m=>`<button class="menu-item ${S.tab===m[0]?'active':''}" data-tab="${m[0]}"><span>${m[1]}</span><span class="menu-label">${m[2]}</span></button>`).join("");
+function renderMenu(){const items=isAdmin()?MENU.concat([["admin","👑","Admin"]]):MENU;$("sideMenu").innerHTML=items.map(m=>`<button class="menu-item ${S.tab===m[0]?'active':''}" data-tab="${m[0]}"><span>${m[1]}</span><span class="menu-label">${m[2]}</span></button>`).join("");
  document.querySelectorAll(".menu-item").forEach(b=>b.onclick=()=>{if(S.tab!==b.dataset.tab)pushHist();S.tab=b.dataset.tab;if(S.tab==="quiz"){S.quizStarted=false;S.quizDone=false;}save();render();window.scrollTo({top:0,behavior:"smooth"});});}
 function streakInfo(){S.visitDays=S.visitDays||[];const today=new Date().toDateString();
  if(!S.visitDays.includes(today))S.visitDays.push(today);
@@ -619,6 +622,8 @@ function render(){ensureState();applyPrefs();updateExamChip();updateHeaderAction
  $("appScreen").classList.toggle("active",!!S.user);
  if(!S.user){closeProfilePop();closeHeaderUi();return;}
  if(S.tab==="profile")S.tab="dash"; /* Profile is a header dropdown now */
+ if(S.tab==="admin"&&!isAdmin())S.tab="dash";
+ renderAnnouncement();
  renderMenu();
  const chip=$("userChip");chip.classList.add("user-chip");chip.title="Your profile";
  chip.setAttribute("role","button");chip.setAttribute("tabindex","0");
@@ -631,7 +636,7 @@ function render(){ensureState();applyPrefs();updateExamChip();updateHeaderAction
  document.querySelectorAll(".panel").forEach(p=>p.classList.remove("active"));
  const panel=$("panel-"+S.tab); panel.classList.remove("active"); void panel.offsetWidth; panel.classList.add("active");
  ({dash:renderDash,read:renderRead,subjects:renderSubjects,ncert:renderNcert,courses:renderCourses,book:renderBook,
-   quiz:renderQuiz,revise:renderRevise,mistakes:renderMistakes,search:renderSearch,achieve:renderAchieve,leader:renderLeader,doubts:renderDoubts,pyq:renderPyq,mock:renderMock,monthly:renderMonthly,profile:renderProfile}[S.tab])();
+   quiz:renderQuiz,revise:renderRevise,mistakes:renderMistakes,search:renderSearch,achieve:renderAchieve,leader:renderLeader,doubts:renderDoubts,pyq:renderPyq,mock:renderMock,monthly:renderMonthly,profile:renderProfile,admin:renderAdmin}[S.tab])();
  addBackBar(panel);
  updateHeaderActions(); /* panel render may have changed target / last-read */
 }
@@ -686,13 +691,13 @@ function renderRead(){
  if(S.dailyDate===undefined||S.dailyDate===null){
   $("panel-read").innerHTML=`<h2>📖 Daily Current Affairs</h2>
   <div class="sub">Choose a date. Click a date to open that day's points.</div>
-  ${DAILY_ARCHIVE.map((d,i)=>`<div class="card date-card" data-i="${i}" style="cursor:pointer;display:flex;justify-content:space-between;align-items:center">
+  ${mergedDaily().map((d,i)=>`<div class="card date-card" data-i="${i}" style="cursor:pointer;display:flex;justify-content:space-between;align-items:center">
    <span>📰 <b>${d.label}</b><br><small>${d.date} • ${d.points.length} points</small></span><span style="font-size:22px">›</span></div>`).join("")}`;
   document.querySelectorAll("#panel-read .date-card").forEach(c=>c.onclick=()=>{pushHist();S.dailyDate=+c.dataset.i;save();render();});
   return;
  }
- const d=DAILY_ARCHIVE[S.dailyDate];
- const pts=d.points.map((p,j)=>({id:"daily-"+S.dailyDate+"-"+j,si:p[0],cat:p[1],
+ const d=mergedDaily()[S.dailyDate]||mergedDaily()[0];
+ const pts=d.points.map((p,j)=>({id:"daily-"+(d.iso||S.dailyDate)+"-"+j,si:p[0],cat:p[1],
    color:SUBJECTS[p[0]].color,text:p[2],trick:p[3]}));
  $("panel-read").innerHTML=`<button class="chip" id="backDates">← All Dates</button>
  <h2 style="margin-top:10px">📰 ${d.label}</h2>
@@ -951,9 +956,10 @@ function subjectMarkPoints(si){const ids=marksList(si);const all=allPoints();ens
  return sel.concat(ids.map(id=>{const f=all.find(p=>p.id===id);
    if(f)return Object.assign({},f,{revKey:revKey(si,id)});
    const bp=resolveBookPoint(id,si);if(bp)return bp;
-   const dm=id.match(/^daily-(\d+)-(\d+)$/);
-   if(dm&&DAILY_ARCHIVE[+dm[1]]){const p=DAILY_ARCHIVE[+dm[1]].points[+dm[2]];
-     return{id,si,cat:p[1],color:SUBJECTS[p[0]].color,text:p[2]+" ("+DAILY_ARCHIVE[+dm[1]].date+")",trick:p[3]};}
+   const dm=id.match(/^daily-(.+)-(\d+)$/);
+   if(dm){const entry=mergedDaily().find(e=>e.iso===dm[1])||DAILY_ARCHIVE[+dm[1]];
+     if(entry&&entry.points[+dm[2]]){const p=entry.points[+dm[2]];
+     return{id,si,cat:p[1],color:SUBJECTS[p[0]].color,text:p[2]+" ("+entry.date+")",trick:p[3]};}}
    const cm=id.match(/^course-(\d+)-(\d+)$/);
    if(cm&&COURSES[+cm[1]]){const p=COURSES[+cm[1]].points[+cm[2]];
      return{id,si,cat:COURSES[+cm[1]].name.toUpperCase(),color:COURSES[+cm[1]].color,text:p[0],trick:p[1]};}
@@ -1109,6 +1115,148 @@ function renderProfile(){
  const rm=$("photoRemoveBtn");
  if(rm)rm.onclick=()=>{S.photo=null;save();syncPhotoRegistry();render();toast("🗑️ Profile photo removed.");};
 }
+
+/* ===== Admin panel (boss only) + cloud Daily CA / announcement ===== */
+function dailyIsoOf(entry){const d=parseArchiveDate(entry&&entry.date);return d?todayStr(d):null;}
+function mergedDaily(){
+ const byIso={};const out=[];
+ (typeof DAILY_ARCHIVE!=="undefined"?DAILY_ARCHIVE:[]).forEach(e=>{
+  const iso=dailyIsoOf(e);const c=Object.assign({},e,{iso});
+  if(iso)byIso[iso]=c;out.push(c);});
+ cloudDaily.forEach(e=>{ /* Firestore wins on same date */
+  if(e.iso&&byIso[e.iso]){const i=out.indexOf(byIso[e.iso]);out[i]=e;byIso[e.iso]=e;}
+  else{out.push(e);if(e.iso)byIso[e.iso]=e;}});
+ return out.sort((a,b)=>String(b.iso||"").localeCompare(String(a.iso||"")));
+}
+function cloudEntryFromDoc(id,data){
+ const d=parseArchiveDate(id);if(!d)return null;
+ const pts=(data.points||[]).map(p=>{
+  const si=Math.min(Math.max(+p.subject||0,0),SUBJECTS.length-1);
+  const text=(p.title?p.title+" — ":"")+(p.explanation||"");
+  return [si,(p.cat||SUBJECTS[si].name).toUpperCase(),text,p.tip||""];}).filter(p=>p[2]);
+ if(!pts.length)return null;
+ return {date:d.toLocaleDateString("en-GB",{day:"numeric",month:"long",year:"numeric"}),
+  label:data.label||"Daily Current Affairs",points:pts,iso:id,cloud:true};
+}
+async function fetchCloudContent(){
+ if(!fbReady()||!fbUser)return;
+ try{
+  const qs=await fbDb.collection("daily_ca").orderBy("updatedAt","desc").limit(60).get();
+  cloudDaily=qs.docs.map(doc=>cloudEntryFromDoc(doc.id,doc.data()||{})).filter(Boolean);
+ }catch(e){/* rules not published yet: archive still works */}
+ try{
+  const a=await fbDb.collection("announcements").doc("current").get();
+  cloudAnnouncement=a.exists?(a.data()||null):null;
+ }catch(e){}
+ if(S.user)render();
+}
+function renderAnnouncement(){
+ const main=$("main");if(!main)return;
+ let bar=$("announceBar");
+ if(!bar){bar=document.createElement("div");bar.id="announceBar";main.prepend(bar);}
+ if(cloudAnnouncement&&cloudAnnouncement.active&&cloudAnnouncement.text){
+  bar.style.cssText="background:linear-gradient(90deg,#7c3aed,#db2777);color:#fff;font-weight:800;border-radius:14px;padding:12px 16px;margin:0 0 14px;line-height:1.6";
+  bar.textContent="📢 "+cloudAnnouncement.text;bar.style.display="";
+ }else bar.style.display="none";
+}
+const admInp='style="width:100%;padding:12px;border-radius:12px;border:2px solid #ddd;font-size:14px;box-sizing:border-box;margin:6px 0 12px;font-family:inherit"';
+function fmtTs(t){try{const d=t&&t.toDate?t.toDate():(t?new Date(t):null);
+ return d&&!isNaN(d)?d.toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"}):"—";}catch(e){return "—";}}
+function renderAdmin(){
+ let p=$("panel-admin");
+ if(!p){p=document.createElement("section");p.id="panel-admin";p.className="panel";$("main").appendChild(p);}
+ if(!isAdmin()){p.innerHTML=`<div class="card">👑 Admin is only for the site owner.</div>`;return;}
+ const today=todayStr();
+ p.innerHTML=`<h2>👑 Admin Panel</h2><div class="sub">Only you can see this, boss (${escHtml(fbUser.email)}).</div>
+ <div id="admStats"><div class="card">⏳ Loading students…</div></div>
+ <div class="card"><h3 style="margin-top:0">📰 Post Current Affairs</h3>
+  <div class="sub">One point at a time. Same date points join together. Students see it in Read Today immediately.</div>
+  <label><b>Date</b></label><input type="date" id="admDate" value="${today}" ${admInp}>
+  <label><b>Subject</b></label><select id="admSubject" ${admInp}>${SUBJECTS.map((x,i)=>`<option value="${i}">${x.icon} ${x.name}</option>`).join("")}</select>
+  <label><b>Title / Point</b></label><input id="admTitle" placeholder="Example: India wins ..." ${admInp}>
+  <label><b>Explanation (3-5 lines, easy English)</b></label><textarea id="admExpl" rows="4" placeholder="What happened, why it matters, exam angle..." ${admInp}></textarea>
+  <label><b>Memory Tip / Trick</b></label><input id="admTip" placeholder="Short trick to remember" ${admInp}>
+  <button class="gold-btn" id="admPostCa">📰 POST TO READ TODAY</button>
+  <div id="admCaMsg" style="margin-top:8px;font-weight:700"></div>
+  <div id="admCloudList" style="margin-top:12px"></div></div>
+ <div class="card"><h3 style="margin-top:0">📢 Announcement</h3>
+  <div class="sub">Banner shown to all signed-in students.</div>
+  <textarea id="admAnnText" rows="2" placeholder="Example: New Mock Test added!" ${admInp}>${cloudAnnouncement?escHtml(cloudAnnouncement.text||""):""}</textarea>
+  <label style="display:block;margin-bottom:12px"><input type="checkbox" id="admAnnActive" ${cloudAnnouncement&&cloudAnnouncement.active?"checked":""}> <b>Show announcement</b></label>
+  <button class="gold-btn" id="admPostAnn">📢 SAVE ANNOUNCEMENT</button>
+  <div id="admAnnMsg" style="margin-top:8px;font-weight:700"></div></div>
+ <div id="admStudents"><div class="card">⏳ Loading students list…</div></div>
+ <div id="admDoubts"><div class="card">⏳ Loading doubts…</div></div>`;
+ $("admPostCa").onclick=async()=>{
+  const date=$("admDate").value,si=+$("admSubject").value,
+   title=$("admTitle").value.trim(),expl=$("admExpl").value.trim(),tip=$("admTip").value.trim();
+  const msg=$("admCaMsg");
+  if(!date||!title||!expl){msg.textContent="⚠️ Date, title and explanation are needed.";return;}
+  msg.textContent="⏳ Posting…";
+  try{
+   const ref=fbDb.collection("daily_ca").doc(date);
+   const snap=await ref.get();
+   const points=snap.exists?((snap.data()||{}).points||[]):[];
+   points.push({title,explanation:expl,tip,subject:si,cat:SUBJECTS[si].name});
+   await ref.set({points,label:"Daily Current Affairs",
+    updatedAt:firebase.firestore.FieldValue.serverTimestamp()},{merge:true});
+   msg.textContent="✅ Posted! Students can see it in Read Today now.";
+   $("admTitle").value="";$("admExpl").value="";$("admTip").value="";
+   await fetchCloudContent();
+  }catch(e){msg.textContent="⚠️ Post failed — publish the new Firestore rules first, then try again.";}
+ };
+ $("admPostAnn").onclick=async()=>{
+  const msg=$("admAnnMsg");msg.textContent="⏳ Saving…";
+  try{
+   await fbDb.collection("announcements").doc("current").set({
+    text:$("admAnnText").value.trim(),active:$("admAnnActive").checked,
+    updatedAt:firebase.firestore.FieldValue.serverTimestamp()});
+   msg.textContent="✅ Announcement saved.";
+   await fetchCloudContent();
+  }catch(e){msg.textContent="⚠️ Save failed — publish the new Firestore rules first.";}
+ };
+ loadAdminData();
+}
+async function loadAdminData(){
+ const stats=$("admStats"),list=$("admStudents"),dbl=$("admDoubts"),cl=$("admCloudList");
+ if(cl)cl.innerHTML=cloudDaily.length?`<b>☁️ Posted on cloud:</b>`+cloudDaily.map(e=>
+  `<div style="padding:6px 0;border-bottom:1px dashed #ddd">📰 <b>${e.date}</b> — ${e.points.length} point(s)</div>`).join("")
+  :`<div class="sub">No cloud current affairs posted yet. First post will appear here.</div>`;
+ try{
+  const [lq,uq]=await Promise.all([
+   fbDb.collection("leaderboard").orderBy("xp","desc").limit(200).get(),
+   fbDb.collection("users").limit(200).get().catch(()=>null)]);
+  const usersById={};
+  if(uq)uq.docs.forEach(d=>{usersById[d.id]=d.data()||{};});
+  const rows=lq.docs.map(d=>{const x=d.data()||{},u=usersById[d.id]||{};
+   return {name:x.name||u.name||"Student",email:u.email||"",xp:x.xp||0,
+    streak:x.streak||0,updated:x.updated||u.updatedAt,doubts:u.state&&u.state.doubts};});
+  const top=rows.slice(0,5);
+  if(stats)stats.innerHTML=`<div class="stats">
+   <div class="stat"><b>${rows.length}</b><span>Students</span></div>
+   <div class="stat"><b>${cloudDaily.length}</b><span>Cloud CA Dates</span></div>
+   <div class="stat"><b>${rows.reduce((a,r)=>a+r.xp,0)}</b><span>Total XP</span></div></div>
+   <div class="card"><b>🏆 Top Students</b>${top.length?top.map((r,i)=>
+    `<div style="padding:6px 0;border-bottom:1px dashed #ddd">${["🥇","🥈","🥉","4️⃣","5️⃣"][i]} <b>${escHtml(r.name)}</b> — ${r.xp} XP ⭐ • 🔥 ${r.streak}</div>`).join("")
+    :`<div class="sub">No students yet.</div>`}</div>`;
+  if(list)list.innerHTML=`<div class="card"><h3 style="margin-top:0">👥 Students (${rows.length})</h3>${
+   rows.length?rows.map(r=>`<div style="padding:8px 0;border-bottom:1px dashed #ddd">
+    <b>${escHtml(r.name)}</b> ${r.email?`<span class="sub">${escHtml(r.email)}</span>`:""}<br>
+    <small>⭐ ${r.xp} XP • 🔥 ${r.streak} day streak • Last active: ${fmtTs(r.updated)}</small></div>`).join("")
+   :`<div class="sub">No students registered yet.</div>`}</div>`;
+  const doubtRows=[];
+  rows.forEach(r=>{if(r.doubts)Object.entries(r.doubts).forEach(([si,ids])=>{
+   if(ids&&ids.length)doubtRows.push({name:r.name,subject:(SUBJECTS[+si]||{}).name||si,count:ids.length});});});
+  if(dbl)dbl.innerHTML=`<div class="card"><h3 style="margin-top:0">🔖 Student Doubts</h3>${
+   doubtRows.length?doubtRows.map(d=>`<div style="padding:6px 0;border-bottom:1px dashed #ddd">
+    <b>${escHtml(d.name)}</b> — ${escHtml(d.subject)}: ${d.count} doubt point(s) marked</div>`).join("")
+   :`<div class="sub">No student doubts marked yet. When students tap 🔖 Mark Doubt, they will appear here.</div>`}</div>`;
+ }catch(e){
+  const warn=`<div class="card">⚠️ Could not load students — publish the new Firestore rules (admin read) first.</div>`;
+  if(stats)stats.innerHTML=warn;if(list)list.innerHTML="";if(dbl)dbl.innerHTML="";
+ }
+}
+
 /* ===== Firebase Auth + Firestore sync (ConceptBook) =====
    Real accounts + cloud progress. If Firebase is unreachable, the old
    on-device demo login still works and is clearly labelled as demo. */
@@ -1241,7 +1389,7 @@ async function enterFirebaseUser(u,nameHint){
    toast("⚠️ Signed in, but cloud progress could not load yet (check Firestore rules). This device copy is in use.");
   }
   save();render();
-  cloudSaveNow();
+  cloudSaveNow();fetchCloudContent();
  }finally{fbEntering=null;}
 }
 async function fbEmailAuth(v){
@@ -1274,7 +1422,7 @@ async function fbGoogleAuth(){
 async function fbSignOut(){
  clearTimeout(fbSaveTimer);
  try{await Promise.race([cloudSaveNow(),new Promise(r=>setTimeout(r,2500))]);}catch(e){}
- fbUser=null;fbLeaderRows=null;
+ fbUser=null;fbLeaderRows=null;cloudDaily=[];cloudAnnouncement=null;if(S.tab==="admin")S.tab="dash";
  if(fbAuth){try{await fbAuth.signOut();}catch(e){}}
 }
 async function fetchCloudLeader(){
@@ -1388,9 +1536,9 @@ function renderSearch(){
   SUBJECTS.forEach((s,si)=>s.points.forEach((p,j)=>{
    if((s.name+" "+p[0]+" "+p[1]).toLowerCase().includes(q))
     out.push({id:si+"-"+j,si,cat:s.name.toUpperCase(),color:s.color,text:p[0],trick:p[1]});}));
-  DAILY_ARCHIVE.forEach((d,di)=>d.points.forEach((p,j)=>{
+  mergedDaily().forEach((d,di)=>d.points.forEach((p,j)=>{
    if((d.date+" "+p[1]+" "+p[2]).toLowerCase().includes(q))
-    out.push({id:"daily-"+di+"-"+j,si:p[0],cat:p[1]+" • "+d.date,color:SUBJECTS[p[0]].color,text:p[2],trick:p[3]});}));
+    out.push({id:"daily-"+(d.iso||di)+"-"+j,si:p[0],cat:p[1]+" • "+d.date,color:SUBJECTS[p[0]].color,text:p[2],trick:p[3]});}));
   COURSES.forEach((c,ci)=>{if((c.name+" "+c.about+" "+c.subjects.join(" ")).toLowerCase().includes(q))
    out.push({id:"course-"+ci+"-0",si:9,cat:"COURSE",color:c.color,text:c.icon+" "+c.name+" — "+c.about,trick:c.subjects.join(", ")});});
   Object.entries(CATALOG).forEach(([cls,books])=>books.forEach(b=>{
