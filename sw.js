@@ -1,15 +1,15 @@
 /* ConceptBook service worker — offline app shell + runtime cache.
    Bump CACHE_VERSION whenever core files change so old caches are cleaned. */
-const CACHE_VERSION = "conceptbook-v38";
+const CACHE_VERSION = "conceptbook-v39";
 const CORE_CACHE = CACHE_VERSION + "-core";
 const RUNTIME_CACHE = CACHE_VERSION + "-runtime";
 
 const CORE_FILES = [
   "./",
   "./index.html",
-  "./style.css?v=38",
-  "./data.js?v=38",
-  "./script.js?v=38",
+  "./style.css?v=39",
+  "./data.js?v=39",
+  "./script.js?v=39",
   "./manifest.webmanifest",
   "./icon-192.png",
   "./icon-512.png"

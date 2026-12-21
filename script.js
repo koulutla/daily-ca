@@ -634,9 +634,17 @@ function render(){ensureState();applyPrefs();updateExamChip();updateHeaderAction
  syncProfilePop();
  $("xp").textContent=xp();
  document.querySelectorAll(".panel").forEach(p=>p.classList.remove("active"));
- const panel=$("panel-"+S.tab); panel.classList.remove("active"); void panel.offsetWidth; panel.classList.add("active");
- ({dash:renderDash,read:renderRead,subjects:renderSubjects,ncert:renderNcert,courses:renderCourses,book:renderBook,
-   quiz:renderQuiz,revise:renderRevise,mistakes:renderMistakes,search:renderSearch,achieve:renderAchieve,leader:renderLeader,doubts:renderDoubts,pyq:renderPyq,mock:renderMock,monthly:renderMonthly,profile:renderProfile,admin:renderAdmin}[S.tab])();
+ let panel=$("panel-"+S.tab);
+ if(!panel){panel=document.createElement("section");panel.id="panel-"+S.tab;panel.className="panel";$("main").appendChild(panel);}
+ panel.classList.remove("active"); void panel.offsetWidth; panel.classList.add("active");
+ const renderer={dash:renderDash,read:renderRead,subjects:renderSubjects,ncert:renderNcert,courses:renderCourses,book:renderBook,
+   quiz:renderQuiz,revise:renderRevise,mistakes:renderMistakes,search:renderSearch,achieve:renderAchieve,leader:renderLeader,doubts:renderDoubts,pyq:renderPyq,mock:renderMock,monthly:renderMonthly,profile:renderProfile,admin:renderAdmin}[S.tab];
+ try{if(renderer)renderer();else panel.innerHTML=`<div class="card">⚠️ This page is not available. Please go back to Dashboard.</div>`;}
+ catch(e){console.error("Render failed for tab",S.tab,e);
+  panel.innerHTML=`<div class="card"><h3 style="margin-top:0">⚠️ Something went wrong loading this page</h3>
+   <div class="sub">Your progress is safe. Please try again, or go back to Dashboard.</div>
+   <button class="gold-btn" id="renderRetry">🔄 TRY AGAIN</button></div>`;
+  const rb=$("renderRetry");if(rb)rb.onclick=()=>render();}
  addBackBar(panel);
  updateHeaderActions(); /* panel render may have changed target / last-read */
 }
@@ -1165,9 +1173,22 @@ function fmtTs(t){try{const d=t&&t.toDate?t.toDate():(t?new Date(t):null);
 function renderAdmin(){
  let p=$("panel-admin");
  if(!p){p=document.createElement("section");p.id="panel-admin";p.className="panel";$("main").appendChild(p);}
- if(!isAdmin()){p.innerHTML=`<div class="card">👑 Admin is only for the site owner.</div>`;return;}
+ /* Shell first: Admin must never be a blank page, even if Firestore denies access. */
+ p.innerHTML=`<h2>👑 Admin Panel</h2><div class="card">⏳ Loading admin panel…</div>`;
+ if(!isAdmin()){p.innerHTML=`<h2>👑 Admin Panel</h2><div class="card">👑 Admin is only for the site owner.</div>`;return;}
  const today=todayStr();
+ const unverified=!!(fbUser&&fbUser.emailVerified===false);
+ const verifyCard=unverified?`<div class="card" style="border:3px solid #f59e0b;background:#fffbeb">
+  <h3 style="margin-top:0">✉️ Verify your email</h3>
+  <div class="sub" style="line-height:1.7">You are signed in as <b>${escHtml(fbUser.email||"")}</b>, but this email is <b>not verified yet</b>.
+  For security, admin actions (posting Current Affairs, announcements, viewing students) work only after email verification.
+  Please open the verification email we sent, tap the verify link, then come back here.</div>
+  <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px">
+   <button class="gold-btn" id="admResendVerify">✉️ RESEND VERIFICATION EMAIL</button>
+   <button class="gold-btn" id="admReloadVerify">🔄 I VERIFIED — RELOAD</button></div>
+  <div id="admVerifyMsg" style="margin-top:10px;font-weight:700"></div></div>`:"";
  p.innerHTML=`<h2>👑 Admin Panel</h2><div class="sub">Only you can see this, boss (${escHtml(fbUser.email)}).</div>
+ ${verifyCard}
  <div id="admStats"><div class="card">⏳ Loading students…</div></div>
  <div class="card"><h3 style="margin-top:0">📰 Post Current Affairs</h3>
   <div class="sub">One point at a time. Same date points join together. Students see it in Read Today immediately.</div>
@@ -1187,6 +1208,23 @@ function renderAdmin(){
   <div id="admAnnMsg" style="margin-top:8px;font-weight:700"></div></div>
  <div id="admStudents"><div class="card">⏳ Loading students list…</div></div>
  <div id="admDoubts"><div class="card">⏳ Loading doubts…</div></div>`;
+ {const rv=$("admResendVerify"),rl=$("admReloadVerify"),vm=$("admVerifyMsg");
+  if(rv)rv.onclick=async()=>{rv.disabled=true;if(vm)vm.textContent="⏳ Sending verification email…";
+   try{await fbUser.sendEmailVerification();
+    if(vm)vm.textContent="✅ Verification email sent to "+(fbUser.email||"")+". Check inbox (and spam), tap the link, then press RELOAD.";
+    toast("✉️ Verification email sent. Check your inbox.");}
+   catch(e){const c=(e&&e.code)||"";
+    if(vm)vm.textContent=c.includes("too-many-requests")
+     ?"⚠️ Too many emails sent. Please wait a few minutes, check your inbox/spam for the earlier email, then try again."
+     :"⚠️ Could not send verification email. Check internet and try again.";}
+   finally{rv.disabled=false;}};
+  if(rl)rl.onclick=async()=>{rl.disabled=true;if(vm)vm.textContent="⏳ Checking verification…";
+   try{await fbUser.reload();fbUser=fbAuth.currentUser||fbUser;
+    if(fbUser.emailVerified){try{await fbUser.getIdToken(true);}catch(e){}
+     toast("✅ Email verified! Admin is fully unlocked.");render();}
+    else if(vm)vm.textContent="⚠️ Not verified yet. Open the verification email, tap the link, then press RELOAD again.";}
+   catch(e){if(vm)vm.textContent="⚠️ Could not check verification. Check internet and try again.";}
+   finally{rl.disabled=false;}};}
  $("admPostCa").onclick=async()=>{
   const date=$("admDate").value,si=+$("admSubject").value,
    title=$("admTitle").value.trim(),expl=$("admExpl").value.trim(),tip=$("admTip").value.trim();
@@ -1203,7 +1241,11 @@ function renderAdmin(){
    msg.textContent="✅ Posted! Students can see it in Read Today now.";
    $("admTitle").value="";$("admExpl").value="";$("admTip").value="";
    await fetchCloudContent();
-  }catch(e){msg.textContent="⚠️ Post failed — publish the new Firestore rules first, then try again.";}
+  }catch(e){msg.textContent=(fbUser&&fbUser.emailVerified===false)
+    ?"⚠️ Post blocked: verify your email first (see the yellow card above), then post again."
+    :(((e&&e.code)||"").includes("permission")
+      ?"⚠️ Post blocked by Firestore permission. Make sure you are signed in with a verified admin email."
+      :"⚠️ Post failed. Check internet and try again.");}
  };
  $("admPostAnn").onclick=async()=>{
   const msg=$("admAnnMsg");msg.textContent="⏳ Saving…";
@@ -1213,7 +1255,11 @@ function renderAdmin(){
     updatedAt:firebase.firestore.FieldValue.serverTimestamp()});
    msg.textContent="✅ Announcement saved.";
    await fetchCloudContent();
-  }catch(e){msg.textContent="⚠️ Save failed — publish the new Firestore rules first.";}
+  }catch(e){msg.textContent=(fbUser&&fbUser.emailVerified===false)
+    ?"⚠️ Save blocked: verify your email first (see the yellow card above), then save again."
+    :(((e&&e.code)||"").includes("permission")
+      ?"⚠️ Save blocked by Firestore permission. Make sure you are signed in with a verified admin email."
+      :"⚠️ Save failed. Check internet and try again.");}
  };
  loadAdminData();
 }
@@ -1252,8 +1298,16 @@ async function loadAdminData(){
     <b>${escHtml(d.name)}</b> — ${escHtml(d.subject)}: ${d.count} doubt point(s) marked</div>`).join("")
    :`<div class="sub">No student doubts marked yet. When students tap 🔖 Mark Doubt, they will appear here.</div>`}</div>`;
  }catch(e){
-  const warn=`<div class="card">⚠️ Could not load students — publish the new Firestore rules (admin read) first.</div>`;
-  if(stats)stats.innerHTML=warn;if(list)list.innerHTML="";if(dbl)dbl.innerHTML="";
+  const denied=((e&&e.code)||"").includes("permission")||String((e&&e.message)||"").toLowerCase().includes("permission");
+  const warn=(fbUser&&fbUser.emailVerified===false)
+   ?`<div class="card" style="border:3px solid #f59e0b;background:#fffbeb">✉️ <b>Verify your email to load students.</b><br>
+     <span class="sub">Firestore blocks admin reads until ${escHtml(fbUser.email||"this email")} is verified. Use the yellow card above: resend, tap the link in your inbox, then RELOAD.</span></div>`
+   :(denied
+     ?`<div class="card">⚠️ Firestore permission denied while loading students. Sign in with a verified admin email and try again.</div>`
+     :`<div class="card">⚠️ Could not load students. Check internet and reopen Admin to try again.</div>`);
+  if(stats)stats.innerHTML=warn;
+  if(list)list.innerHTML=`<div class="card"><h3 style="margin-top:0">👥 Students</h3><div class="sub">Student list will appear here once admin access is verified.</div></div>`;
+  if(dbl)dbl.innerHTML=`<div class="card"><h3 style="margin-top:0">🔖 Student Doubts</h3><div class="sub">Student doubts will appear here once admin access is verified.</div></div>`;
  }
 }
 
@@ -1398,7 +1452,12 @@ async function fbEmailAuth(v){
   if(authMode==="signup"){
    const cred=await fbAuth.createUserWithEmailAndPassword(v.email,v.pass);
    try{await cred.user.updateProfile({displayName:v.name});}catch(e){}
+   let verifySent=false;
+   try{await cred.user.sendEmailVerification();verifySent=true;}catch(e){}
    await enterFirebaseUser(cred.user,v.name);
+   toast(verifySent
+    ?"✉️ Verification email sent to "+v.email+". Please verify your email (check inbox/spam)."
+    :"⚠️ Account created, but verification email could not be sent. You can resend it later.");
   }else{
    const cred=await fbAuth.signInWithEmailAndPassword(v.email,v.pass);
    await enterFirebaseUser(cred.user);
