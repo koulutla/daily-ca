@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ConceptBook — Understand First. Memorise Easy.</title>
+<link rel="stylesheet" href="style.css?v=33">
+</head>
+<body>
+<div class="orb orb1"></div><div class="orb orb2"></div><div class="orb orb3"></div>
+
+<!-- LOGIN / LANDING -->
+<section id="loginScreen" class="screen active">
+  <header class="topbar">
+    <div class="logo">🧠 Concept<span>Book</span></div>
+    <div class="badge">🇮🇳 For UPSC, State PSC, Defence &amp; School Students</div>
+  </header>
+  <div class="hero">
+    <div class="hero-text">
+      <div class="kicker">UNDERSTAND FIRST — EVEN FOR BEGINNERS</div>
+      <h1>Big Syllabus.<br><span class="grad">Clear Concepts.</span><br>Your Own Book.</h1>
+      <p>Most students fail because the syllabus looks too big and confusing. ConceptBook explains every chapter like a story in <b>easy English — full content, clear 3-5 line notes, tips &amp; tricks</b> — one subject at a time, no confusion.</p>
+      <ul class="benefits">
+        <li>🧠 <b>Colour Mind Maps</b> — click a node, branches open one by one</li>
+        <li>✏️ <b>Highlighter</b> — drag like a real highlighter, undo anytime, saves into <b>Your Book</b></li>
+        <li>⚡ <b>Quick Revision</b> — revise only your highlighted points</li>
+        <li>🎨 <b>One Colour per Subject</b> — your brain remembers by colour</li>
+        <li>📚 <b>NCERT Library Class 6-12</b> — UPSC Foundation + New Current Books, labelled separately</li>
+        <li>❓ <b>Student Doubts</b> — every chapter answers the questions students actually ask</li>
+        <li>📰 <b>Daily Current Affairs</b> — clear explanation with tips &amp; tricks, every morning</li>
+        <li>🏆 <b>Quiz, PYQs &amp; Mock Tests</b> — with negative marking, analysis, XP &amp; streak</li>
+      </ul>
+      <div class="stats">
+        <div class="stat"><b>60</b><span>NCERT Books</span></div>
+        <div class="stat"><b>546</b><span>Chapters</span></div>
+        <div class="stat"><b>100%</b><span>Free to Learn</span></div>
+      </div>
+      <div class="quote">⭐⭐⭐⭐⭐ <i>"I was weak in studies. Here every chapter is explained clearly with a mind map. I highlight, revise from my book, and remember."</i><br><b>— A student like you</b></div>
+    </div>
+    <div class="login-card">
+      <h2 id="authTitle">Welcome Back 👋</h2>
+      <p id="authSub">Login with your registered email and password.</p>
+      <div style="display:flex;gap:8px;margin-bottom:14px">
+        <button id="tabLogin" class="gold-btn" style="flex:1">LOG IN</button>
+        <button id="tabSignup" class="gold-btn" style="flex:1;opacity:.55">SIGN UP</button>
+      </div>
+      <input id="liName" placeholder="Your name" style="display:none">
+      <input id="liEmail" placeholder="Email">
+      <input id="liPass" type="password" placeholder="Password (min 6, letter + number)">
+      <input id="liPass2" type="password" placeholder="Confirm password" style="display:none">
+      <button id="loginGo" class="gold-btn">LOG IN &amp; START →</button>
+      <div id="liMsg"></div>
+      <small id="authHint">New student? Tap SIGN UP to register first.</small>
+    </div>
+  </div>
+  <footer class="share">❤️ Loved it? Share with your friends preparing for exams — <b>ConceptBook</b></footer>
+</section>
+
+<!-- APP -->
+<section id="appScreen" class="screen">
+  <header class="topbar app-top">
+    <div class="logo">🧠 Concept<span>Book</span></div>
+    <div class="top-right">
+      <button id="hdrContinue" class="hdr-chip hdr-continue" type="button" title="Continue Reading" aria-label="Continue Reading" style="display:none">▶️ <span class="hdr-continue-label">Continue</span></button>
+      <button id="hdrTarget" class="hdr-chip hdr-target" type="button" title="Daily Target — open Dashboard" aria-label="Daily Target — open Dashboard">🎯 <span id="hdrTargetPct">0%</span></button>
+      <button id="hdrSearch" class="hdr-icon-btn" type="button" title="Search" aria-label="Search">🔍</button>
+      <button id="hdrBell" class="hdr-icon-btn" type="button" title="Notifications" aria-label="Notifications" aria-haspopup="true" aria-expanded="false">🔔<span id="hdrBellBadge" class="hdr-badge" style="display:none">0</span></button>
+      <button id="hdrShare" class="hdr-icon-btn" type="button" title="Share ConceptBook" aria-label="Share ConceptBook" aria-haspopup="true" aria-expanded="false">📤</button>
+      <button id="hdrHelp" class="hdr-icon-btn" type="button" title="Help — how to use ConceptBook" aria-label="Help — how to use ConceptBook" aria-haspopup="dialog" aria-expanded="false">❓</button>
+      <button id="hdrDate" class="hdr-chip" title="Open calendar">📅 <span id="hdrDateText">Today</span></button>
+      <span id="hdrClock" class="hdr-chip" title="Current time">🕐 --:--</span>
+      <span class="hdr-chip sw" title="Study stopwatch"><button id="swToggle" title="Start / pause stopwatch">▶</button><span id="swTime">00:00</span><button id="swReset" title="Reset stopwatch">↺</button></span>
+      <span class="hdr-chip sw" title="Pomodoro focus timer: 25 min study, 5 min break"><button id="pmToggle" title="Start / pause Pomodoro">🍅</button><span id="pmTime">25:00</span><button id="pmReset" title="Reset Pomodoro">↺</button></span>
+      <span id="hdrExam" class="hdr-chip" style="display:none" title="Exam countdown"></span>
+      <span class="hdr-chip sw" title="Font size"><button id="fontDec" title="Smaller font">A-</button><button id="fontInc" title="Bigger font">A+</button></span>
+      <button id="darkToggle" class="hdr-chip" title="Dark / light mode">🌙 Dark</button>
+      <span class="streak">🔥 1</span>
+      <span class="xp">⭐ <span id="xp">0</span> XP</span>
+      <span id="userChip" class="badge" title="Your profile">👤 User ▾</span>
+    </div>
+  </header>
+  <div id="calPop" style="display:none"></div>
+  <div id="profilePop" style="display:none"></div>
+  <div id="bellPop" class="hdr-pop" role="menu" aria-label="Notifications" style="display:none"></div>
+  <div id="sharePop" class="hdr-pop" role="menu" aria-label="Share ConceptBook" style="display:none"></div>
+  <div id="helpOverlay" class="help-overlay" style="display:none">
+    <div class="help-modal" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
+      <button id="helpClose" class="help-close" type="button" title="Close help" aria-label="Close help">✖</button>
+      <h2 id="helpTitle">❓ How to Use ConceptBook</h2>
+      <p class="help-intro">Simple steps. One subject at a time. Read slowly, mark only what is important for you.</p>
+      <div class="help-grid">
+        <div class="help-item"><b>🖍️ Highlight</b><p>While reading, select the exact words with your mouse or finger. Tap <b>Highlight &amp; Add to My Book</b>. Only the part you selected is saved. You can remove it or undo it anytime.</p></div>
+        <div class="help-item"><b>📕 My Book</b><p>All your highlighted points collect here, separate for every subject. Open one subject and revise only your own points, page by page.</p></div>
+        <div class="help-item"><b>🧠 Quiz</b><p>Choose one subject, read the instructions, then press <b>START</b>. Answer every question and press <b>SUBMIT</b>. You will see your score and why each wrong answer is wrong.</p></div>
+        <div class="help-item"><b>🗺️ Mind Map</b><p>Click a coloured node. Its branches open one by one. This shows how topics connect, so the full chapter becomes easy to remember.</p></div>
+        <div class="help-item"><b>⚡ Revision</b><p>Highlighted points come back for revision after 1, 3, 7, 15 and 30 days. The 🔔 bell shows how many points are due. Revise them in <b>Quick Revision</b> and tap <b>Mark Revised</b>.</p></div>
+        <div class="help-item"><b>❌ Mistake Book</b><p>Wrong and skipped quiz questions are saved here automatically. Practise each question again. When you learn it, tap <b>I learnt this</b> to remove it.</p></div>
+        <div class="help-item"><b>▶️ Continue &amp; 🎯 Target</b><p><b>Continue</b> opens the last NCERT chapter you were reading. The <b>🎯 % chip</b> shows today's target progress — tap it to open your Dashboard.</p></div>
+        <div class="help-item"><b>🔍 Search &amp; 📤 Share</b><p>Use <b>Search</b> to find a topic, book or daily point quickly. Use <b>Share</b> to send ConceptBook to a friend on WhatsApp or copy the link.</p></div>
+      </div>
+      <button id="helpDone" class="btn help-done" type="button">✅ Got it — Start Studying</button>
+    </div>
+  </div>
+  <div class="layout">
+    <nav id="sideMenu"></nav>
+    <main id="main">
+      <div id="panel-dash" class="panel"></div>
+      <div id="panel-read" class="panel"></div>
+      <div id="panel-subjects" class="panel"></div>
+      <div id="panel-ncert" class="panel"></div>
+      <div id="panel-courses" class="panel"></div>
+      <div id="panel-book" class="panel"></div>
+      <div id="panel-quiz" class="panel"></div>
+      <div id="panel-revise" class="panel"></div>
+      <div id="panel-mistakes" class="panel"></div>
+      <div id="panel-search" class="panel"></div>
+      <div id="panel-achieve" class="panel"></div>
+      <div id="panel-leader" class="panel"></div>
+      <div id="panel-doubts" class="panel"></div>
+      <div id="panel-pyq" class="panel"></div>
+      <div id="panel-mock" class="panel"></div>
+      <div id="panel-monthly" class="panel"></div>
+      <div id="panel-profile" class="panel"></div>
+    </main>
+  </div>
+</section>
+
+<script src="data.js?v=33"></script>
+<script src="script.js?v=33"></script>
+</body>
+</html>
