@@ -1749,3 +1749,49 @@ function toast(msg,undoFn){let t=document.getElementById("toast");
  if(inc)inc.onclick=()=>{S.fontScale=Math.min(1.4,Math.round(((S.fontScale||1)+0.1)*10)/10);savePrefs();};
  if(dk)dk.onclick=()=>{S.dark=!S.dark;savePrefs();};
 })();
+
+/* ===== PWA: service worker + Install App ===== */
+(function(){
+ if("serviceWorker" in navigator){
+  window.addEventListener("load",function(){
+   navigator.serviceWorker.register("sw.js").catch(function(){});
+  });
+ }
+ var deferredPrompt=null;
+ var hdrBtn=document.getElementById("hdrInstall");
+ var helpBtn=document.getElementById("helpInstall");
+ var isIOS=/iphone|ipad|ipod/i.test(navigator.userAgent)&&!window.MSStream;
+ var isStandalone=window.matchMedia("(display-mode: standalone)").matches||window.navigator.standalone===true;
+ function showInstall(show){
+  if(hdrBtn)hdrBtn.style.display=show?"":"none";
+ }
+ /* iOS has no install prompt: keep the Help button, explain the manual steps. */
+ if(isIOS&&!isStandalone&&helpBtn)helpBtn.style.display="";
+ window.addEventListener("beforeinstallprompt",function(e){
+  e.preventDefault();
+  deferredPrompt=e;
+  if(!isStandalone)showInstall(true);
+ });
+ window.addEventListener("appinstalled",function(){
+  deferredPrompt=null;
+  showInstall(false);
+  if(typeof toast==="function")toast("✅ ConceptBook app installed! Open it from your home screen.");
+ });
+ function installClick(){
+  if(deferredPrompt){
+   deferredPrompt.prompt();
+   deferredPrompt.userChoice.then(function(choice){
+    if(choice&&choice.outcome==="accepted")showInstall(false);
+    deferredPrompt=null;
+   }).catch(function(){deferredPrompt=null;});
+   return;
+  }
+  if(isIOS){
+   if(typeof toast==="function")toast("📱 iPhone: tap the Share button in Safari, then 'Add to Home Screen'.");
+   return;
+  }
+  if(typeof toast==="function")toast("📱 Open your browser menu and tap 'Install app' / 'Add to Home screen'.");
+ }
+ if(hdrBtn)hdrBtn.onclick=installClick;
+ if(helpBtn)helpBtn.onclick=installClick;
+})();

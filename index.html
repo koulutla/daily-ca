@@ -19,7 +19,15 @@
 <script type="application/ld+json">
 {"@context":"https://schema.org","@type":"WebSite","name":"ConceptBook","alternateName":"Concept Book","url":"https://koulutla.github.io/daily-ca/","description":"Free NCERT Class 6-12 study site with full chapters in easy English, colour mind maps, Student Doubts, quiz, PYQs, mock tests and daily current affairs for UPSC, State PSC, Defence and school students.","inLanguage":"en","isAccessibleForFree":true}
 </script>
-<link rel="stylesheet" href="style.css?v=35">
+<meta name="theme-color" content="#f5b301">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="ConceptBook">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css?v=36">
 </head>
 <body>
 <div class="orb orb1"></div><div class="orb orb2"></div><div class="orb orb3"></div>
@@ -83,6 +91,7 @@
       <button id="hdrSearch" class="hdr-icon-btn" type="button" title="Search" aria-label="Search">🔍</button>
       <button id="hdrBell" class="hdr-icon-btn" type="button" title="Notifications" aria-label="Notifications" aria-haspopup="true" aria-expanded="false">🔔<span id="hdrBellBadge" class="hdr-badge" style="display:none">0</span></button>
       <button id="hdrShare" class="hdr-icon-btn" type="button" title="Share ConceptBook" aria-label="Share ConceptBook" aria-haspopup="true" aria-expanded="false">📤</button>
+      <button id="hdrInstall" class="hdr-chip" type="button" title="Install ConceptBook app" aria-label="Install ConceptBook app" style="display:none">📱 Install App</button>
       <button id="hdrHelp" class="hdr-icon-btn" type="button" title="Help — how to use ConceptBook" aria-label="Help — how to use ConceptBook" aria-haspopup="dialog" aria-expanded="false">❓</button>
       <button id="hdrDate" class="hdr-chip" title="Open calendar">📅 <span id="hdrDateText">Today</span></button>
       <span id="hdrClock" class="hdr-chip" title="Current time">🕐 --:--</span>
@@ -114,6 +123,7 @@
         <div class="help-item"><b>❌ Mistake Book</b><p>Wrong and skipped quiz questions are saved here automatically. Practise each question again. When you learn it, tap <b>I learnt this</b> to remove it.</p></div>
         <div class="help-item"><b>▶️ Continue &amp; 🎯 Target</b><p><b>Continue</b> opens the last NCERT chapter you were reading. The <b>🎯 % chip</b> shows today's target progress — tap it to open your Dashboard.</p></div>
         <div class="help-item"><b>🔍 Search &amp; 📤 Share</b><p>Use <b>Search</b> to find a topic, book or daily point quickly. Use <b>Share</b> to send ConceptBook to a friend on WhatsApp or copy the link.</p></div>
+        <div class="help-item"><b>📱 Install App</b><p>Install ConceptBook on your phone or computer like a real app. It opens fast and chapters you opened once also work offline.</p><button id="helpInstall" class="btn" type="button" style="margin-top:8px">📱 Install App</button></div>
       </div>
       <button id="helpDone" class="btn help-done" type="button">✅ Got it — Start Studying</button>
     </div>
@@ -145,7 +155,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="data.js?v=35"></script>
-<script src="script.js?v=35"></script>
+<script src="data.js?v=36"></script>
+<script src="script.js?v=36"></script>
 </body>
 </html>
