@@ -650,6 +650,27 @@ function render(){ensureState();applyPrefs();updateExamChip();updateHeaderAction
 }
 
 function dayOfYear(){const n=new Date();return Math.floor((n-new Date(n.getFullYear(),0,0))/864e5);}
+const FOUNDER_DEFAULT={name:"Koulutlaiah Jakkala",title:"Founder • Java Full Stack Developer • Student",
+ quote:"I am a student too. That is why ConceptBook explains every concept in easy English — understand first, memorise easy. Every student should learn without fear.",
+ location:"Bengaluru, India",skills:"Java • Spring Boot • React",photo:""};
+function founderHtml(){
+ const f=Object.assign({},FOUNDER_DEFAULT,window.CLOUD_FOUNDER||{});
+ const initials=f.name.split(" ").map(x=>x[0]).slice(0,2).join("");
+ return `<div class="card" style="position:relative;overflow:hidden;text-align:center;background:linear-gradient(145deg,#fff8e1,#fff);border:2px solid #ffb300">
+ ${f.photo?`<div style="position:absolute;inset:0;background:url('${f.photo}') center/cover;opacity:.13"></div>`:""}
+ <div style="position:relative">
+ ${f.photo?`<img src="${f.photo}" alt="${escHtml(f.name)}" style="width:92px;height:92px;border-radius:50%;object-fit:cover;border:4px solid #fff;box-shadow:0 8px 24px rgba(0,0,0,.2)">`
+ :`<div style="width:92px;height:92px;border-radius:50%;background:linear-gradient(145deg,#ffb300,#7c3aed);color:#fff;font-size:36px;font-weight:900;display:flex;align-items:center;justify-content:center;margin:auto;border:4px solid #fff">${initials}</div>`}
+ <div style="font-size:22px;font-weight:900;margin-top:10px">👑 ${escHtml(f.name)}</div>
+ <div class="sub" style="font-weight:800">${escHtml(f.title)}</div>
+ <div style="font-style:italic;line-height:1.7;margin:10px 4px">“${escHtml(f.quote)}”</div>
+ <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
+ <span style="background:#fff;border:2px solid #ffb300;border-radius:999px;padding:5px 12px;font-weight:800;font-size:12px">📍 ${escHtml(f.location)}</span>
+ <span style="background:#fff;border:2px solid #00897b;border-radius:999px;padding:5px 12px;font-weight:800;font-size:12px">💻 ${escHtml(f.skills)}</span>
+ <span style="background:#fff;border:2px solid #7c3aed;border-radius:999px;padding:5px 12px;font-weight:800;font-size:12px">📚 60 Books • 546 Chapters</span></div>
+ </div></div>`;}
+function paintFounder(){const el=$("founderCard");if(el)el.innerHTML=founderHtml();}
+document.addEventListener("DOMContentLoaded",paintFounder);
 function dailyCardsHtml(){
  const doy=dayOfYear();
  let q=(typeof DAILY_QUOTES!=="undefined"&&DAILY_QUOTES.length)?DAILY_QUOTES[doy%DAILY_QUOTES.length]:null;
@@ -673,6 +694,7 @@ function renderDash(){
  const readN=Object.values(S.read).reduce((a,b)=>a+b.length,0);
  const markN=Object.values(S.marks).reduce((a,b)=>a+b.length,0);
  $("panel-dash").innerHTML=`<h2>Welcome, ${S.user}! 👋</h2><div class="card" style="display:flex;justify-content:space-between;align-items:center"><div><b style="font-size:20px">🔥 ${streakInfo()} Day Streak</b><div class="sub">Come every day to keep your streak alive!</div></div><div style="font-size:34px">🔥</div></div>
+ ${founderHtml()}
  ${dailyCardsHtml()}
  ${revisionCardHtml()}
  ${dailyTargetHtml()}
@@ -719,14 +741,23 @@ function renderRead(){
 }
 function renderSubjects(){
  const s=SUBJECTS[S.subject];
+ const topics=(window.CLOUD_TOPICS&&window.CLOUD_TOPICS[s.name])||((typeof SUBJECT_TOPICS!=="undefined"&&SUBJECT_TOPICS[s.name])||[]);
  $("panel-subjects").innerHTML=`<h2>🗂️ UPSC Subjects</h2>
  <div class="sub">Each subject is separate, with its own colour. Tap one subject to open only its mind map and points.</div>
  <div class="grid">${SUBJECTS.map((x,i)=>`<div class="cat-card" data-i="${i}" style="background:linear-gradient(145deg,${x.color},${x.color2});${i===S.subject?'outline:3px solid #ffd700':''}">${x.icon}<br>${x.name}<small>${subjectProgress(i)}% done</small></div>`).join("")}</div>
  ${mindMapHtml(subjectTree(s),"subj-"+S.subject,s.name+" Mind Map")}
- <h2 style="font-size:16px;margin:20px 0 6px">${s.name} Easy Points — tap to highlight</h2>
- ${s.points.map((p,j)=>pointCard({id:S.subject+"-"+j,si:S.subject,cat:s.name.toUpperCase(),color:s.color,text:p[0],trick:p[1]})).join("")}`;
+ <h2 style="font-size:16px;margin:20px 0 6px">📚 ${s.name} — Basic to Advanced (${topics.length} topics)</h2>
+ <div class="sub">Start from Topic 1. Each topic opens with easy points, tricks and student doubts.</div>
+ ${topics.map((t,ti)=>`<div class="card" style="border-left:6px solid ${s.color}">
+  <div class="topic-head" data-ti="${ti}" style="cursor:pointer;display:flex;justify-content:space-between;align-items:center">
+   <b>Topic ${ti+1}: ${escHtml(t.title)}</b><span class="sub">${escHtml(t.level||"")} ▾</span></div>
+  <div class="topic-body" id="topic-${ti}" style="display:${ti===0?"block":"none"};margin-top:10px">
+  ${(t.points||[]).map((pt,j)=>pointCard({id:S.subject+"-t"+ti+"-"+j,si:S.subject,cat:s.name.toUpperCase(),color:s.color,text:pt[0],trick:pt[1]})).join("")}
+  ${(t.doubts&&t.doubts.length)?`<h3>❓ Student Doubts</h3>`+t.doubts.map(d=>`<div style="margin:8px 0;line-height:1.7"><b>Q: ${escHtml(d[0])}</b><br>A: ${escHtml(d[1])}</div>`).join(""):""}
+  </div></div>`).join("")}`;
  document.querySelectorAll("#panel-subjects .cat-card").forEach(c=>c.onclick=()=>{pushHist();S.subject=+c.dataset.i;save();render();});
  bindMM("#panel-subjects");bindPoints("#panel-subjects");
+ document.querySelectorAll("#panel-subjects .topic-head").forEach(h=>h.onclick=()=>{const b=$("topic-"+h.dataset.ti);if(b)b.style.display=b.style.display==="none"?"block":"none";});
 }
 const BOOK_CODES={
 "History Class 11":"kehs1","Physical Geography (XI)":"kegy2","India Physical Environment (XI)":"kegy1",
@@ -1160,6 +1191,11 @@ async function fetchCloudContent(){
   cloudAnnouncement=a.exists?(a.data()||null):null;
   const ex=await fbDb.collection("announcements").doc("daily_extra_"+todayStr()).get();
   window.CLOUD_EXTRA=ex.exists?(ex.data()||null):null;
+  try{const fd=await fbDb.collection("announcements").doc("founder").get();
+   if(fd.exists){window.CLOUD_FOUNDER=fd.data();paintFounder();}}catch(e){}
+  window.CLOUD_TOPICS=window.CLOUD_TOPICS||{};
+  for(const sn of SUBJECTS.map(x=>x.name)){try{const td=await fbDb.collection("announcements").doc("subject_topics_"+sn).get();
+   if(td.exists&&(td.data()||{}).topics)window.CLOUD_TOPICS[sn]=td.data().topics;}catch(e){}}
  }catch(e){}
  if(S.user)render();
 }
@@ -1218,6 +1254,23 @@ function renderAdmin(){
   <label><b>Quote by</b></label><input id="admExQuoteBy" placeholder="ConceptBook" ${admInp}>
   <button class="gold-btn" id="admPostExtra">🌅 POST WORD & QUOTE</button>
   <div id="admExMsg" style="margin-top:8px;font-weight:700"></div></div>
+ <div class="card"><h3 style="margin-top:0">📚 Subject Content Manager</h3>
+  <div class="sub">Edit any subject's Basic-to-Advanced topics from here — no GitHub needed for content. Paste topics JSON (list of {title, level, points:[[text,trick]], doubts:[[q,a]]}) and save.</div>
+  <label><b>Subject</b></label><select id="admTopicSubject" ${admInp}>${SUBJECTS.map(x=>`<option>${x.name}</option>`).join("")}</select>
+  <label><b>Topics JSON</b></label><textarea id="admTopicJson" rows="8" placeholder='[{"title":"...","level":"Basic","points":[["text","trick"]],"doubts":[["q","a"]]}]' ${admInp}></textarea>
+  <button class="gold-btn" id="admLoadTopics">📂 LOAD CURRENT</button>
+  <button class="gold-btn" id="admSaveTopics">💾 SAVE SUBJECT CONTENT</button>
+  <div id="admTopicMsg" style="margin-top:8px;font-weight:700"></div></div>
+ <div class="card"><h3 style="margin-top:0">👑 Founder Branding Manager</h3>
+  <div class="sub">Your name, photo and quote on Login page + Dashboard. Edit here anytime — no GitHub needed.</div>
+  <label><b>Name</b></label><input id="admFName" ${admInp}>
+  <label><b>Title</b></label><input id="admFTitle" ${admInp}>
+  <label><b>Welcome Quote</b></label><textarea id="admFQuote" rows="3" ${admInp}></textarea>
+  <label><b>Location</b></label><input id="admFLocation" ${admInp}>
+  <label><b>Skills</b></label><input id="admFSkills" ${admInp}>
+  <label><b>Photo URL</b></label><input id="admFPhoto" placeholder="https://... (photo link)" ${admInp}>
+  <button class="gold-btn" id="admSaveFounder">👑 SAVE FOUNDER DETAILS</button>
+  <div id="admFMsg" style="margin-top:8px;font-weight:700"></div></div>
  <div class="card"><h3 style="margin-top:0">📢 Announcement</h3>
   <div class="sub">Banner shown to all signed-in students.</div>
   <textarea id="admAnnText" rows="2" placeholder="Example: New Mock Test added!" ${admInp}>${cloudAnnouncement?escHtml(cloudAnnouncement.text||""):""}</textarea>
@@ -1278,6 +1331,32 @@ function renderAdmin(){
    msg.textContent="✅ Word & Quote posted for "+date+".";
    await fetchCloudContent();
   }catch(e){msg.textContent="⚠️ Post failed. Check verified admin login and internet.";}};
+ $("admLoadTopics").onclick=()=>{const sn=$("admTopicSubject").value;
+  const cur=(window.CLOUD_TOPICS&&window.CLOUD_TOPICS[sn])||((typeof SUBJECT_TOPICS!=="undefined"&&SUBJECT_TOPICS[sn])||[]);
+  $("admTopicJson").value=JSON.stringify(cur,null,1);
+  $("admTopicMsg").textContent="📂 Loaded "+cur.length+" topics for "+sn+". Edit and save.";};
+ $("admSaveTopics").onclick=async()=>{const msg=$("admTopicMsg"),sn=$("admTopicSubject").value;
+  let topics;try{topics=JSON.parse($("admTopicJson").value);}catch(e){msg.textContent="⚠️ JSON is not valid. Check commas and quotes.";return;}
+  if(!Array.isArray(topics)||!topics.length){msg.textContent="⚠️ Topics list is empty.";return;}
+  msg.textContent="⏳ Saving…";
+  try{await fbDb.collection("announcements").doc("subject_topics_"+sn).set({topics,
+   updatedAt:firebase.firestore.FieldValue.serverTimestamp()});
+   try{const fd=await fbDb.collection("announcements").doc("founder").get();
+   if(fd.exists){window.CLOUD_FOUNDER=fd.data();paintFounder();}}catch(e){}
+  window.CLOUD_TOPICS=window.CLOUD_TOPICS||{};window.CLOUD_TOPICS[sn]=topics;
+   msg.textContent="✅ "+sn+" content saved from Admin. Students see it now.";
+  }catch(e){msg.textContent="⚠️ Save failed. Check verified admin login.";}};
+ {const f=Object.assign({},FOUNDER_DEFAULT,window.CLOUD_FOUNDER||{});
+  $("admFName").value=f.name;$("admFTitle").value=f.title;$("admFQuote").value=f.quote;
+  $("admFLocation").value=f.location;$("admFSkills").value=f.skills;$("admFPhoto").value=f.photo||"";}
+ $("admSaveFounder").onclick=async()=>{const msg=$("admFMsg");msg.textContent="⏳ Saving…";
+  const data={name:$("admFName").value.trim(),title:$("admFTitle").value.trim(),
+   quote:$("admFQuote").value.trim(),location:$("admFLocation").value.trim(),
+   skills:$("admFSkills").value.trim(),photo:$("admFPhoto").value.trim(),
+   updatedAt:firebase.firestore.FieldValue.serverTimestamp()};
+  try{await fbDb.collection("announcements").doc("founder").set(data);
+   window.CLOUD_FOUNDER=data;paintFounder();msg.textContent="✅ Founder details saved from Admin.";
+  }catch(e){msg.textContent="⚠️ Save failed. Check verified admin login.";}};
  $("admPostAnn").onclick=async()=>{
   const msg=$("admAnnMsg");msg.textContent="⏳ Saving…";
   try{
