@@ -652,12 +652,12 @@ function render(){ensureState();applyPrefs();updateExamChip();updateHeaderAction
 function dayOfYear(){const n=new Date();return Math.floor((n-new Date(n.getFullYear(),0,0))/864e5);}
 const FOUNDER_DEFAULT={name:"Koulutlaiah Jakkala",title:"Founder • Java Full Stack Developer • Student",
  quote:"I am a student too. That is why ConceptBook explains every concept in easy English — understand first, memorise easy. Every student should learn without fear.",
- location:"Bengaluru, India",skills:"Java • Spring Boot • React",photo:""};
+ location:"Bengaluru, India",skills:"Java • Spring Boot • React",photo:"https://koulutla.github.io/daily-ca/founder.jpg"};
 function founderHtml(){
  const f=Object.assign({},FOUNDER_DEFAULT,window.CLOUD_FOUNDER||{});
  const initials=f.name.split(" ").map(x=>x[0]).slice(0,2).join("");
  return `<div class="card" style="position:relative;overflow:hidden;text-align:center;background:linear-gradient(145deg,#fff8e1,#fff);border:2px solid #ffb300">
- ${f.photo?`<div style="position:absolute;inset:0;background:url('${f.photo}') center/cover;opacity:.13"></div>`:""}
+ ${f.photo?`<div style="position:absolute;inset:0;background:url('${f.photo}') center ${f.bgPos||18}%/cover;opacity:${f.bgOpacity||0.28}"></div>`:""}
  <div style="position:relative">
  ${f.photo?`<img src="${f.photo}" alt="${escHtml(f.name)}" style="width:92px;height:92px;border-radius:50%;object-fit:cover;border:4px solid #fff;box-shadow:0 8px 24px rgba(0,0,0,.2)">`
  :`<div style="width:92px;height:92px;border-radius:50%;background:linear-gradient(145deg,#ffb300,#7c3aed);color:#fff;font-size:36px;font-weight:900;display:flex;align-items:center;justify-content:center;margin:auto;border:4px solid #fff">${initials}</div>`}
@@ -1268,7 +1268,12 @@ function renderAdmin(){
   <label><b>Welcome Quote</b></label><textarea id="admFQuote" rows="3" ${admInp}></textarea>
   <label><b>Location</b></label><input id="admFLocation" ${admInp}>
   <label><b>Skills</b></label><input id="admFSkills" ${admInp}>
-  <label><b>Photo URL</b></label><input id="admFPhoto" placeholder="https://... (photo link)" ${admInp}>
+  <label><b>Upload Photo</b></label><input type="file" id="admFPhotoFile" accept="image/*" ${admInp}>
+  <input type="hidden" id="admFPhoto">
+  <label><b>Background Face Position (crop up/down)</b></label>
+  <input type="range" id="admFBgPos" min="0" max="100" value="18" style="width:100%">
+  <label><b>Background Opacity</b></label>
+  <input type="range" id="admFBgOpacity" min="5" max="60" value="28" style="width:100%">
   <button class="gold-btn" id="admSaveFounder">👑 SAVE FOUNDER DETAILS</button>
   <div id="admFMsg" style="margin-top:8px;font-weight:700"></div></div>
  <div class="card"><h3 style="margin-top:0">📢 Announcement</h3>
@@ -1348,11 +1353,20 @@ function renderAdmin(){
   }catch(e){msg.textContent="⚠️ Save failed. Check verified admin login.";}};
  {const f=Object.assign({},FOUNDER_DEFAULT,window.CLOUD_FOUNDER||{});
   $("admFName").value=f.name;$("admFTitle").value=f.title;$("admFQuote").value=f.quote;
-  $("admFLocation").value=f.location;$("admFSkills").value=f.skills;$("admFPhoto").value=f.photo||"";}
+  $("admFLocation").value=f.location;$("admFSkills").value=f.skills;$("admFPhoto").value=f.photo||"";
+  $("admFBgPos").value=f.bgPos||18;$("admFBgOpacity").value=Math.round((f.bgOpacity||0.28)*100);}
+ $("admFPhotoFile").onchange=()=>{const file=$("admFPhotoFile").files[0];if(!file)return;
+  const img=new Image(),url=URL.createObjectURL(file);
+  img.onload=()=>{const c=document.createElement("canvas"),max=520,sc=Math.min(1,max/Math.max(img.width,img.height));
+   c.width=img.width*sc;c.height=img.height*sc;c.getContext("2d").drawImage(img,0,0,c.width,c.height);
+   $("admFPhoto").value=c.toDataURL("image/jpeg",0.82);
+   $("admFMsg").textContent="📷 Photo ready. Press SAVE FOUNDER DETAILS.";URL.revokeObjectURL(url);};
+  img.src=url;};
  $("admSaveFounder").onclick=async()=>{const msg=$("admFMsg");msg.textContent="⏳ Saving…";
   const data={name:$("admFName").value.trim(),title:$("admFTitle").value.trim(),
    quote:$("admFQuote").value.trim(),location:$("admFLocation").value.trim(),
    skills:$("admFSkills").value.trim(),photo:$("admFPhoto").value.trim(),
+   bgPos:+$("admFBgPos").value,bgOpacity:+$("admFBgOpacity").value/100,
    updatedAt:firebase.firestore.FieldValue.serverTimestamp()};
   try{await fbDb.collection("announcements").doc("founder").set(data);
    window.CLOUD_FOUNDER=data;paintFounder();msg.textContent="✅ Founder details saved from Admin.";
@@ -1644,6 +1658,18 @@ $("loginGo").onclick=()=>{
  demoFallback(v,"Firebase unreachable");
 };
 {const g=$("googleGo");if(g)g.onclick=fbGoogleAuth;}
+{const m=$("mobileGo");if(m)m.onclick=async()=>{
+ const num=($("liMobile").value||"").replace(/\D/g,"").slice(-10);
+ if(num.length!==10){$("liMsg").textContent="⚠️ Enter a valid 10-digit mobile number.";return;}
+ if(!fbReady()){$("liMsg").textContent="⚠️ Mobile OTP needs internet/Firebase. Use email login.";return;}
+ try{m.disabled=true;m.textContent="⏳ SENDING OTP…";
+  window._recaptcha=window._recaptcha||new firebase.auth.RecaptchaVerifier("recaptchaBox",{size:"invisible"});
+  const conf=await fbAuth.signInWithPhoneNumber("+91"+num,window._recaptcha);
+  const code=prompt("Enter the OTP sent to +91 "+num);
+  if(!code){m.disabled=false;m.textContent="📱 Login with Mobile OTP";return;}
+  await conf.confirm(code);
+ }catch(e){$("liMsg").textContent="⚠️ Mobile OTP failed. Phone login may not be enabled yet — use email/Google login.";
+  m.disabled=false;m.textContent="📱 Login with Mobile OTP";}};}
 fbInit();
 setAuthMode("login");
 {const _lo=$("logoutBtn");if(_lo)_lo.onclick=doLogout;}
