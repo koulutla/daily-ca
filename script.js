@@ -652,8 +652,11 @@ function render(){ensureState();applyPrefs();updateExamChip();updateHeaderAction
 function dayOfYear(){const n=new Date();return Math.floor((n-new Date(n.getFullYear(),0,0))/864e5);}
 function dailyCardsHtml(){
  const doy=dayOfYear();
- const q=(typeof DAILY_QUOTES!=="undefined"&&DAILY_QUOTES.length)?DAILY_QUOTES[doy%DAILY_QUOTES.length]:null;
- const w=(typeof DAILY_WORDS!=="undefined"&&DAILY_WORDS.length)?DAILY_WORDS[(doy+30)%DAILY_WORDS.length]:null;
+ let q=(typeof DAILY_QUOTES!=="undefined"&&DAILY_QUOTES.length)?DAILY_QUOTES[doy%DAILY_QUOTES.length]:null;
+ let w=(typeof DAILY_WORDS!=="undefined"&&DAILY_WORDS.length)?DAILY_WORDS[(doy+30)%DAILY_WORDS.length]:null;
+ if(window.CLOUD_EXTRA&&window.CLOUD_EXTRA.date===todayStr()){
+  if(window.CLOUD_EXTRA.quote)q=[window.CLOUD_EXTRA.quote,window.CLOUD_EXTRA.quoteBy||"ConceptBook"];
+  if(window.CLOUD_EXTRA.word)w=[window.CLOUD_EXTRA.word,window.CLOUD_EXTRA.pron||"",window.CLOUD_EXTRA.pos||"",window.CLOUD_EXTRA.meaning||"",window.CLOUD_EXTRA.example||"",window.CLOUD_EXTRA.trick||""];}
  if(!q&&!w)return "";
  return `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;margin:14px 0">
  ${q?`<div class="card" style="margin:0;background:linear-gradient(145deg,#fff8e1,#fff)!important;border:2px solid #ffb300!important">
@@ -1155,6 +1158,8 @@ async function fetchCloudContent(){
  try{
   const a=await fbDb.collection("announcements").doc("current").get();
   cloudAnnouncement=a.exists?(a.data()||null):null;
+  const ex=await fbDb.collection("announcements").doc("daily_extra_"+todayStr()).get();
+  window.CLOUD_EXTRA=ex.exists?(ex.data()||null):null;
  }catch(e){}
  if(S.user)render();
 }
@@ -1200,6 +1205,19 @@ function renderAdmin(){
   <button class="gold-btn" id="admPostCa">📰 POST TO READ TODAY</button>
   <div id="admCaMsg" style="margin-top:8px;font-weight:700"></div>
   <div id="admCloudList" style="margin-top:12px"></div></div>
+ <div class="card"><h3 style="margin-top:0">🌅 Post Daily Word & Quote (5 AM)</h3>
+  <div class="sub">Posted every morning with current affairs. Students see it on Dashboard that day.</div>
+  <label><b>Date</b></label><input type="date" id="admExDate" value="${today}" ${admInp}>
+  <label><b>Word</b></label><input id="admExWord" placeholder="Example: Perseverance" ${admInp}>
+  <label><b>Pronunciation</b></label><input id="admExPron" placeholder="per-se-VEER-ance" ${admInp}>
+  <label><b>Part of speech</b></label><input id="admExPos" placeholder="noun" ${admInp}>
+  <label><b>Meaning (easy English)</b></label><input id="admExMeaning" placeholder="not giving up, even when it is hard" ${admInp}>
+  <label><b>Example sentence</b></label><input id="admExExample" placeholder="Perseverance helped her clear the exam." ${admInp}>
+  <label><b>Memory Trick</b></label><input id="admExTrick" placeholder="Short trick" ${admInp}>
+  <label><b>Motivational Quote</b></label><textarea id="admExQuote" rows="2" placeholder="Quote text" ${admInp}></textarea>
+  <label><b>Quote by</b></label><input id="admExQuoteBy" placeholder="ConceptBook" ${admInp}>
+  <button class="gold-btn" id="admPostExtra">🌅 POST WORD & QUOTE</button>
+  <div id="admExMsg" style="margin-top:8px;font-weight:700"></div></div>
  <div class="card"><h3 style="margin-top:0">📢 Announcement</h3>
   <div class="sub">Banner shown to all signed-in students.</div>
   <textarea id="admAnnText" rows="2" placeholder="Example: New Mock Test added!" ${admInp}>${cloudAnnouncement?escHtml(cloudAnnouncement.text||""):""}</textarea>
@@ -1247,6 +1265,19 @@ function renderAdmin(){
       ?"⚠️ Post blocked by Firestore permission. Make sure you are signed in with a verified admin email."
       :"⚠️ Post failed. Check internet and try again.");}
  };
+ $("admPostExtra").onclick=async()=>{
+  const msg=$("admExMsg"),date=$("admExDate").value;
+  const word=$("admExWord").value.trim(),quote=$("admExQuote").value.trim();
+  if(!date||!word||!quote){msg.textContent="⚠️ Date, word and quote are needed.";return;}
+  msg.textContent="⏳ Posting…";
+  try{await fbDb.collection("announcements").doc("daily_extra_"+date).set({
+   date,word,pron:$("admExPron").value.trim(),pos:$("admExPos").value.trim(),
+   meaning:$("admExMeaning").value.trim(),example:$("admExExample").value.trim(),
+   trick:$("admExTrick").value.trim(),quote,quoteBy:$("admExQuoteBy").value.trim()||"ConceptBook",
+   updatedAt:firebase.firestore.FieldValue.serverTimestamp()});
+   msg.textContent="✅ Word & Quote posted for "+date+".";
+   await fetchCloudContent();
+  }catch(e){msg.textContent="⚠️ Post failed. Check verified admin login and internet.";}};
  $("admPostAnn").onclick=async()=>{
   const msg=$("admAnnMsg");msg.textContent="⏳ Saving…";
   try{
